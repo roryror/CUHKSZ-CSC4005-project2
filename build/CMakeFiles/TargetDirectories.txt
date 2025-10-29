@@ -1,0 +1,14 @@
+/nfsmnt/122090154/project2/build/CMakeFiles/edit_cache.dir
+/nfsmnt/122090154/project2/build/CMakeFiles/rebuild_cache.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/naive.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/locality.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/simd.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/openmp.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/mpi.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/cuda_multiply.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/edit_cache.dir
+/nfsmnt/122090154/project2/build/src/CMakeFiles/rebuild_cache.dir
+/nfsmnt/122090154/project2/build/src_sparse/CMakeFiles/naive_sparse.dir
+/nfsmnt/122090154/project2/build/src_sparse/CMakeFiles/parallelized_sparse.dir
+/nfsmnt/122090154/project2/build/src_sparse/CMakeFiles/edit_cache.dir
+/nfsmnt/122090154/project2/build/src_sparse/CMakeFiles/rebuild_cache.dir

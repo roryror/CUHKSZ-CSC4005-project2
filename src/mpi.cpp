@@ -14,7 +14,8 @@
 
 #define MASTER 0
 
-Matrix matrix_multiply_mpi(const Matrix& matrix1, const Matrix& matrix2) {
+Matrix matrix_multiply_mpi(const Matrix& matrix1, const Matrix& matrix2, 
+                           int taskid, int numtasks) {
     if (matrix1.getCols() != matrix2.getRows()) {
         throw std::invalid_argument(
             "Matrix dimensions are not compatible for multiplication.");
@@ -22,17 +23,63 @@ Matrix matrix_multiply_mpi(const Matrix& matrix1, const Matrix& matrix2) {
 
     size_t M = matrix1.getRows(), K = matrix1.getCols(), N = matrix2.getCols();
 
-    Matrix result(M, N);
+    // 计算每个进程负责的行范围
+    size_t rows_per_process = M / numtasks;
+    size_t start_row = taskid * rows_per_process;
+    size_t end_row = (taskid == numtasks - 1) ? M : (taskid + 1) * rows_per_process;
+    size_t local_rows = end_row - start_row;
 
-    // Your Code Here!
-    // Optimizing Matrix Multiplication 
-    // In addition to OpenMP, SIMD, Memory Locality and Cache Missing,
-    // Further Applying MPI
-    // Note:
-    // You can change the argument of the function 
-    // for your convenience of task division
+    // 创建局部结果矩阵
+    Matrix local_result(local_rows, N);
 
-    return result;
+    // 优化策略：分块矩阵乘法 + i-k-j循环顺序 + SIMD向量化 + OpenMP并行
+    const size_t BLOCK = 32;
+    
+    // 并行化外层块循环
+    #pragma omp parallel for schedule(dynamic)
+    for (size_t ii = 0; ii < local_rows; ii += BLOCK) {
+        size_t i_end = (ii + BLOCK < local_rows) ? ii + BLOCK : local_rows;
+        
+        for (size_t kk = 0; kk < K; kk += BLOCK) {
+            size_t k_end = (kk + BLOCK < K) ? kk + BLOCK : K;
+            
+            for (size_t jj = 0; jj < N; jj += BLOCK) {
+                size_t j_end = (jj + BLOCK < N) ? jj + BLOCK : N;
+                
+                // 块内计算 - i-k-j顺序 + SIMD
+                for (size_t i = ii; i < i_end; ++i) {
+                    int* result_row = local_result[i];
+                    // 注意：这里需要访问matrix1的正确行
+                    const int* a_row = matrix1[start_row + i];
+                    
+                    for (size_t k = kk; k < k_end; ++k) {
+                        int a_ik = a_row[k];
+                        const int* b_row = matrix2[k];
+                        
+                        // 使用AVX2 SIMD处理8个int
+                        __m256i a_vec = _mm256_set1_epi32(a_ik);
+                        
+                        size_t j = jj;
+                        // 向量化处理：每次处理8个元素
+                        for (; j + 8 <= j_end; j += 8) {
+                            __m256i b_vec = _mm256_loadu_si256((__m256i*)&b_row[j]);
+                            __m256i result_vec = _mm256_loadu_si256((__m256i*)&result_row[j]);
+                            __m256i prod = _mm256_mullo_epi32(a_vec, b_vec);
+                            result_vec = _mm256_add_epi32(result_vec, prod);
+                            _mm256_storeu_si256((__m256i*)&result_row[j], result_vec);
+                        }
+                        
+                        // 处理剩余元素
+                        for (; j < j_end; ++j) {
+                            result_row[j] += a_ik * b_row[j];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return local_result;
 }
 
 int main(int argc, char** argv) {
@@ -71,11 +118,39 @@ int main(int argc, char** argv) {
 
     Matrix matrix2 = Matrix::loadFromFile(matrix2_path);
 
-    auto start_time = std::chrono::high_resolution_clock::now();
-    if (taskid == MASTER) {
-        Matrix result = matrix_multiply_mpi(matrix1, matrix2);
+    size_t M = matrix1.getRows();
+    size_t N = matrix2.getCols();
 
-        // Your Code Here for Synchronization!
+    auto start_time = std::chrono::high_resolution_clock::now();
+    
+    // 所有进程都执行计算
+    Matrix local_result = matrix_multiply_mpi(matrix1, matrix2, taskid, numtasks);
+    
+    if (taskid == MASTER) {
+        // 主进程创建完整结果矩阵
+        Matrix result(M, N);
+        
+        // 计算每个进程的行数
+        size_t rows_per_process = M / numtasks;
+        
+        // 复制主进程自己的结果
+        size_t master_rows = rows_per_process;
+        for (size_t i = 0; i < master_rows; ++i) {
+            for (size_t j = 0; j < N; ++j) {
+                result[i][j] = local_result[i][j];
+            }
+        }
+        
+        // 从其他进程接收结果
+        for (int source = 1; source < numtasks; ++source) {
+            size_t start_row = source * rows_per_process;
+            size_t recv_rows = (source == numtasks - 1) ? (M - start_row) : rows_per_process;
+            
+            for (size_t i = 0; i < recv_rows; ++i) {
+                MPI_Recv(result[start_row + i], N, MPI_INT, source, 
+                        0, MPI_COMM_WORLD, &status);
+            }
+        }
 
         auto end_time = std::chrono::high_resolution_clock::now();
         auto elapsed_time =
@@ -90,9 +165,11 @@ int main(int argc, char** argv) {
         std::cout << "Execution Time: " << elapsed_time.count()
                   << " milliseconds" << std::endl;
     } else {
-        Matrix result = matrix_multiply_mpi(matrix1, matrix2);
-
-        // Your Code Here for Synchronization!
+        // 非主进程发送结果给主进程
+        size_t local_rows = local_result.getRows();
+        for (size_t i = 0; i < local_rows; ++i) {
+            MPI_Send(local_result[i], N, MPI_INT, MASTER, 0, MPI_COMM_WORLD);
+        }
     }
 
     MPI_Finalize();

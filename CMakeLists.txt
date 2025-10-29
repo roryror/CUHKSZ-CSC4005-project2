@@ -7,7 +7,7 @@ project(
         VERSION 1.0
         DESCRIPTION
         "Parallel Matrix Multiplication"
-        LANGUAGES C CXX)
+        LANGUAGES C CXX CUDA)
 
 # C++11 standard
 set(CMAKE_CXX_STANDARD 11)
@@ -21,3 +21,4 @@ if (CMAKE_C_COMPILER_VERSION VERSION_LESS 4.8.5 OR CMAKE_CXX_COMPILER_VERSION
 endif ()
 
 add_subdirectory(src)
+add_subdirectory(src_sparse)

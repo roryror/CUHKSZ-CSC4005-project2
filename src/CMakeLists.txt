@@ -44,3 +44,17 @@ add_executable(mpi
 target_compile_options(mpi PRIVATE -O2 -fopenmp -mavx2)
 target_include_directories(mpi PRIVATE ${MPI_CXX_INCLUDE_DIRS} ${OpenMP_CXX_INCLUDE_DIRS})
 target_link_libraries(mpi ${MPI_LIBRARIES} ${OpenMP_CXX_LIBRARIES})
+
+## CUDA (Optional - for bonus)
+find_package(CUDA QUIET)
+if (CUDA_FOUND)
+    message("CUDA FOUND, Version: ${CUDA_VERSION}")
+    add_executable(cuda_multiply
+            gpu/cuda.cu)
+    set_target_properties(cuda_multiply PROPERTIES
+            CUDA_SEPARABLE_COMPILATION ON
+            CUDA_ARCHITECTURES "61;70;75;80;86")
+    target_compile_options(cuda_multiply PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-O3>)
+else()
+    message("CUDA NOT FOUND, skipping CUDA build")
+endif()

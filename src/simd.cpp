@@ -20,10 +20,49 @@ Matrix matrix_multiply_simd(const Matrix& matrix1, const Matrix& matrix2) {
 
     Matrix result(M, N);
 
-    // Your Code Here!
-    // Optimizing Matrix Multiplication 
-    // In addition to Memory Locality and Cache Missing,
-    // Further Applying SIMD
+    // 优化策略：分块矩阵乘法 + i-k-j循环顺序 + SIMD向量化
+    const size_t BLOCK = 32;
+    
+    for (size_t ii = 0; ii < M; ii += BLOCK) {
+        size_t i_end = (ii + BLOCK < M) ? ii + BLOCK : M;
+        
+        for (size_t kk = 0; kk < K; kk += BLOCK) {
+            size_t k_end = (kk + BLOCK < K) ? kk + BLOCK : K;
+            
+            for (size_t jj = 0; jj < N; jj += BLOCK) {
+                size_t j_end = (jj + BLOCK < N) ? jj + BLOCK : N;
+                
+                // 块内计算 - i-k-j顺序 + SIMD
+                for (size_t i = ii; i < i_end; ++i) {
+                    int* result_row = result[i];
+                    const int* a_row = matrix1[i];
+                    
+                    for (size_t k = kk; k < k_end; ++k) {
+                        int a_ik = a_row[k];
+                        const int* b_row = matrix2[k];
+                        
+                        // 使用AVX2 SIMD处理8个int
+                        __m256i a_vec = _mm256_set1_epi32(a_ik);
+                        
+                        size_t j = jj;
+                        // 向量化处理：每次处理8个元素
+                        for (; j + 8 <= j_end; j += 8) {
+                            __m256i b_vec = _mm256_loadu_si256((__m256i*)&b_row[j]);
+                            __m256i result_vec = _mm256_loadu_si256((__m256i*)&result_row[j]);
+                            __m256i prod = _mm256_mullo_epi32(a_vec, b_vec);
+                            result_vec = _mm256_add_epi32(result_vec, prod);
+                            _mm256_storeu_si256((__m256i*)&result_row[j], result_vec);
+                        }
+                        
+                        // 处理剩余元素
+                        for (; j < j_end; ++j) {
+                            result_row[j] += a_ik * b_row[j];
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     return result;
 }

@@ -1,0 +1,1 @@
+/usr/bin/c++ CMakeFiles/naive_sparse.dir/naive.cpp.o CMakeFiles/naive_sparse.dir/sparse_matrix.cpp.o -o naive_sparse 
